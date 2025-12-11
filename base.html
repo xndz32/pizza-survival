@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Pizza Survival V3</title>
+
+<style>
+/* FUNDO VERDE */
+body {
+  margin: 0;
+  overflow: hidden;
+  background: #3cb043; /* verde limpo */
+  font-family: Arial, sans-serif;
+}
+
+/* MENU INICIAL */
+#menu {
+  position: fixed;
+  width: 100%;
+  height: 100%;
+  background: rgba(0,0,0,0.75);
+  color: white;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  font-size: 36px;
+  z-index: 10;
+}
+
+#startBtn {
+  padding: 15px 30px;
+  margin-top: 20px;
+  background: orange;
+  font-size: 26px;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+#credits {
+  margin-top: 30px;
+  font-size: 22px;
+  opacity: 0.8;
+}
+
+/* PLAYER */
+#player {
+  width: 80px;
+  height: 80px;
+  background: url('https://cdn-icons-png.flaticon.com/512/6978/6978255.png') center/cover;
+  position: absolute;
+  pointer-events: none;
+}
+
+/* INIMIGOS */
+.enemy {
+  width: 60px;
+  height: 60px;
+  background: url('https://cdn-icons-png.flaticon.com/512/562/562678.png') center/cover;
+  position: absolute;
+}
+
+/* BOSS */
+.boss {
+  width: 160px;
+  height: 160px;
+  background: url('https://cdn-icons-png.flaticon.com/512/3075/3075977.png') center/cover;
+  position: absolute;
+  animation: shakeBoss 0.4s infinite;
+}
+
+@keyframes shakeBoss {
+  0% { transform: translate(0px,0px); }
+  25% { transform: translate(2px,-2px); }
+  50% { transform: translate(-2px,2px); }
+  75% { transform: translate(1px,-1px); }
+  100% { transform: translate(0,0); }
+}
+
+/* TIROS */
+.bullet {
+  width: 12px;
+  height: 12px;
+  background: yellow;
+  border-radius: 50%;
+  position: absolute;
+  box-shadow: 0 0 10px yellow;
+}
+
+/* PARTÍCULAS */
+.particle {
+  width: 6px;
+  height: 6px;
+  background: orange;
+  border-radius: 50%;
+  position: absolute;
+  pointer-events: none;
+}
+
+/* HUD */
+#hud {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  color: white;
+  font-size: 22px;
+  background: rgba(0,0,0,0.3);
+  padding: 10px 18px;
+  border-radius: 12px;
+}
+
+/* GAME OVER */
+#gameOver {
+  position: fixed;
+  width: 100%;
+  height: 100%;
+  top: 0; left: 0;
+  background: rgba(0,0,0,0.7);
+  display: none;
+  justify-content: center;
+  align-items: center;
+  flex-direction: column;
+  color: white;
+  font-size: 40px;
+}
+
+#restartBtn {
+  margin-top: 20px;
+  padding: 12px 25px;
+  font-size: 22px;
+  background: orange;
+  border: none;
+  border-radius: 12px;
+  cursor: pointer;
+}
+
+/* POWER UPS */
+#powerUpMenu {
+  position: fixed;
+  width: 100%;
+  height: 100%;
+  top: 0; left: 0;
+  display: none;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0,0,0,0.7);
+}
+
+.powerCard {
+  width: 280px;
+  height: 180px;
+  margin: 20px;
+  background: white;
+  border-radius: 20px;
+  padding: 20px;
+  font-size: 22px;
+  cursor: pointer;
+  transition: 0.2s;
+}
+
+.powerCard:hover {
+  transform: scale(1.1);
+  background: #ffcf79;
+}
+</style>
+</head>
+
+<body>
+
+<!-- MENU -->
+<div id="menu">
+  <div>🍕 PIZZA SURVIVAL V3 🍕</div>
+  <button id="startBtn">Jogar</button>
+  <div id="credits">Continuação oficial de <b>Pizza Catch</b></div>
+</div>
+
+<!-- JOGO -->
+<div id="player"></div>
+<div id="hud">❤️ Vida: 100 | 🐛 Onda: 1</div>
+
+<div id="gameOver">
+  <div>🍕 GAME OVER 🍕</div>
+  <button id="restartBtn">Recomeçar</button>
+</div>
+
+<!-- POWER UPS -->
+<div id="powerUpMenu">
+  <div class="powerCard" data-up="dano">🔥 Aumentar Dano</div>
+  <div class="powerCard" data-up="speed">⚡ Aumentar Velocidade</div>
+  <div class="powerCard" data-up="vida">❤️ +30 Vida</div>
+</div>
+
+<script>
+const player = document.getElementById("player");
+const hud = document.getElementById("hud");
+const gameOverScreen = document.getElementById("gameOver");
+const restartBtn = document.getElementById("restartBtn");
+const powerMenu = document.getElementById("powerUpMenu");
+const menu = document.getElementById("menu");
+const startBtn = document.getElementById("startBtn");
+
+/* VARIÁVEIS PRINCIPAIS */
+let pw = 80, ph = 80;
+let px = window.innerWidth / 2;
+let py = window.innerHeight / 2;
+
+let mouseX = px, mouseY = py;
+let life = 100;
+let wave = 1;
+let speed = 4;
+let bulletDamage = 20;
+
+let keys = {};
+let enemies = [];
+let bullets = [];
+let boss = null;
+let shootingCooldown = 0;
+
+let waitingPowerUp = false;
+let gameStarted = false;
+
+/* CONTROLES */
+document.addEventListener("mousemove", e => { mouseX = e.clientX; mouseY = e.clientY; });
+document.addEventListener("keydown", e => keys[e.key] = true);
+document.addEventListener("keyup", e => keys[e.key] = false);
+
+/* INICIA O JOGO */
+startBtn.onclick = () => {
+  menu.style.display = "none";
+  gameStarted = true;
+};
+
+/* PLAYER */
+function movePlayer() {
+  if (!gameStarted) return;
+
+  if (keys["w"]) py -= speed;
+  if (keys["s"]) py += speed;
+  if (keys["a"]) px -= speed;
+  if (keys["d"]) px += speed;
+
+  px = Math.max(0, Math.min(window.innerWidth - pw, px));
+  py = Math.max(0, Math.min(window.innerHeight - ph, py));
+
+  player.style.left = px + "px";
+  player.style.top = py + "px";
+}
+
+/* PARTÍCULAS */
+function spawnParticle(x, y, color = "orange") {
+  for (let i = 0; i < 10; i++) {
+    const p = document.createElement("div");
+    p.classList.add("particle");
+    p.style.background = color;
+    document.body.appendChild(p);
+
+    let px2 = x, py2 = y;
+    let ang = Math.random() * Math.PI * 2;
+    let spd = 2 + Math.random() * 3;
+
+    function moveP() {
+      px2 += Math.cos(ang) * spd;
+      py2 += Math.sin(ang) * spd;
+      p.style.left = px2 + "px";
+      p.style.top = py2 + "px";
+      p.style.opacity -= 0.02;
+
+      if (p.style.opacity <= 0) p.remove();
+      else requestAnimationFrame(moveP);
+    }
+    moveP();
+  }
+}
+
+/* INIMIGOS */
+function spawnEnemies(n) {
+  for (let i = 0; i < n; i++) {
+    const el = document.createElement("div");
+    el.classList.add("enemy");
+
+    const side = Math.floor(Math.random() * 4);
+    let ex, ey;
+
+    if (side === 0) { ex = Math.random()*window.innerWidth; ey = -60; }
+    if (side === 1) { ex = window.innerWidth+60; ey = Math.random()*window.innerHeight; }
+    if (side === 2) { ex = Math.random()*window.innerWidth; ey = window.innerHeight+60; }
+    if (side === 3) { ex = -60; ey = Math.random()*window.innerHeight; }
+
+    el.style.left = ex + "px";
+    el.style.top = ey + "px";
+
+    enemies.push({ el, x: ex, y: ey, life: 20 });
+    document.body.appendChild(el);
+  }
+}
+
+/* BOSS */
+function spawnBoss() {
+  boss = document.createElement("div");
+  boss.classList.add("boss");
+
+  boss.hp = 300 + wave * 50;
+  boss.x = window.innerWidth / 2;
+  boss.y = -200;
+
+  boss.style.left = boss.x + "px";
+  boss.style.top = boss.y + "px";
+
+  document.body.appendChild(boss);
+}
+
+function moveEnemies() {
+  enemies.forEach((e,i) => {
+    let dx = px - e.x;
+    let dy = py - e.y;
+    let d = Math.hypot(dx,dy);
+
+    e.x += dx/d * 2;
+    e.y += dy/d * 2;
+
+    e.el.style.left = e.x + "px";
+    e.el.style.top = e.y + "px";
+
+    if (d < 45) {
+      life -= 0.4;
+      if (life <= 0) endGame();
+    }
+  });
+}
+
+function moveBoss() {
+  if (!boss) return;
+
+  let dx = px - boss.x;
+  let dy = py - boss.y;
+  let d = Math.hypot(dx,dy);
+
+  boss.x += dx/d * 1.3;
+  boss.y += dy/d * 1.3;
+
+  boss.style.left = boss.x + "px";
+  boss.style.top = boss.y + "px";
+
+  if (d < 120) {
+    life -= 1.2;
+    if (life <= 0) endGame();
+  }
+}
+
+/* TIROS */
+function shootBullet() {
+  if (!gameStarted) return;
+  if (shootingCooldown > 0) return;
+
+  shootingCooldown = 10;
+
+  const b = document.createElement("div");
+  b.classList.add("bullet");
+
+  let angle = Math.atan2(mouseY - (py+40), mouseX - (px+40));
+  let bx = px + 40;
+  let by = py + 40;
+
+  bullets.push({ el:b, x:bx, y:by, angle });
+  document.body.appendChild(b);
+
+  spawnParticle(bx,by,"yellow");
+}
+
+function moveBullets() {
+  bullets.forEach((b,i) => {
+    b.x += Math.cos(b.angle)*8;
+    b.y += Math.sin(b.angle)*8;
+
+    b.el.style.left = b.x+"px";
+    b.el.style.top = b.y+"px";
+
+    if (b.x<-20||b.x>window.innerWidth+20||b.y<-20||b.y>window.innerHeight+20) {
+      b.el.remove(); bullets.splice(i,1); return;
+    }
+
+    enemies.forEach((e,ei) => {
+      if (Math.hypot(e.x-b.x, e.y-b.y) < 40) {
+        e.life -= bulletDamage;
+        spawnParticle(b.x,b.y);
+
+        if (e.life <= 0) {
+          e.el.remove();
+          enemies.splice(ei,1);
+        }
+        b.el.remove(); bullets.splice(i,1);
+      }
+    });
+
+    if (boss) {
+      if (Math.hypot(boss.x-b.x, boss.y-b.y) < 100) {
+        boss.hp -= bulletDamage;
+        spawnParticle(b.x,b.y,"red");
+
+        if (boss.hp <= 0) {
+          boss.remove();
+          boss = null;
+        }
+        b.el.remove(); bullets.splice(i,1);
+      }
+    }
+  });
+}
+
+/* POWER UP */
+function openPowerMenu() {
+  powerMenu.style.display = "flex";
+}
+
+function closePowerMenu() {
+  powerMenu.style.display = "none";
+}
+
+document.querySelectorAll(".powerCard").forEach(card => {
+  card.onclick = () => {
+    let up = card.dataset.up;
+
+    if (up === "dano") bulletDamage += 10;
+    if (up === "speed") speed += 1;
+    if (up === "vida") life += 30;
+
+    waitingPowerUp = false;
+    closePowerMenu();
+    nextWave(true);
+  };
+});
+
+/* NOVA ONDA — BUG CORRIGIDO */
+function nextWave(fromPower=false) {
+
+  if (!fromPower && waitingPowerUp) return;
+
+  if (!fromPower && wave % 3 === 0) {
+    waitingPowerUp = true;
+    openPowerMenu();
+    return;
+  }
+
+  if (wave % 5 === 0) spawnBoss();
+
+  spawnEnemies(4 + wave);
+  wave++;
+}
+
+/* HUD */
+function updateHUD() {
+  hud.innerHTML = `❤️ Vida: ${Math.floor(life)} | 🐛 Onda: ${wave}`;
+}
+
+/* GAME LOOP */
+function gameLoop() {
+  movePlayer();
+  moveEnemies();
+  moveBullets();
+  moveBoss();
+  updateHUD();
+
+  if (shootingCooldown > 0) shootingCooldown--;
+  shootBullet();
+
+  if (!waitingPowerUp && enemies.length === 0 && !boss && gameStarted) {
+    nextWave();
+  }
+
+  requestAnimationFrame(gameLoop);
+}
+
+/* GAME OVER */
+function endGame() {
+  gameOverScreen.style.display = "flex";
+}
+
+restartBtn.onclick = () => location.reload();
+
+/* INICIALIZAÇÃO */
+player.style.left = px+"px";
+player.style.top = py+"px";
+
+nextWave(true);
+gameLoop();
+</script>
+
+</body>
+</html>
